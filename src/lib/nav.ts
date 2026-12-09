@@ -4,7 +4,7 @@ import type { Role } from "@/lib/auth";
 export type IconName =
   | "support" | "operations" | "insights" | "admin"
   | "search" | "tickets" | "followups" | "missed" | "resolutions" | "pickups" | "dispatches"
-  | "dashboard" | "users" | "data" | "alltickets" | "sla" | "roster" | "cover" | "approvals";
+  | "dashboard" | "users" | "data" | "alltickets" | "sla" | "roster" | "cover" | "approvals" | "products";
 
 export type NavItem = { label: string; href: string; icon: IconName; soon?: boolean };
 export type NavApp = {
@@ -69,6 +69,7 @@ export const APPS: NavApp[] = [
       { label: "Missed calls", href: "/admin/missed-calls", icon: "missed" },
       { label: "Users", href: "/admin/users", icon: "users" },
       { label: "SLA settings", href: "/admin/sla", icon: "sla" },
+      { label: "Products", href: "/admin/products", icon: "products" },
       { label: "Order data", href: "/admin/data", icon: "data" },
     ],
   },

@@ -11,6 +11,7 @@ import { TicketForm } from "./ticket-form";
 import { ActivityComposer } from "./activity";
 import { CloseTicketButton, ConvertToComplaint } from "./ticket-actions";
 import { RequestAccess } from "./request-access";
+import { getPickerProducts } from "@/lib/products/queries";
 import { db } from "@/lib/supabase/server";
 
 const FIELD_LABEL: Record<string, string> = {
@@ -18,7 +19,7 @@ const FIELD_LABEL: Record<string, string> = {
   source: "source", source_detail: "source detail", category: "type", details: "details", status: "status", outcome: "closing response",
   resolution: "resolution", resolution_details: "resolution details", review_status: "review status",
   marketplace_request_id: "marketplace request ID", panel_action: "panel action", panel_comments: "panel comments",
-  next_followup_at: "next follow-up", next_followup_reason: "follow-up reason", owner_id: "owner", is_closed: "closed",
+  next_followup_at: "next follow-up", next_followup_reason: "follow-up reason", owner_id: "owner", is_closed: "closed", products: "products",
 };
 
 function show(v: unknown, staff: Map<string, string>, key: string) {
@@ -42,9 +43,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export default async function TicketPage({ params }: PageProps<"/tickets/[code]">) {
   const user = await requireUser();
   const { code } = await params;
-  const [data, staffList] = await Promise.all([getTicket(decodeURIComponent(code)), getStaff()]);
+  const [data, staffList, products] = await Promise.all([getTicket(decodeURIComponent(code)), getStaff(), getPickerProducts()]);
   if (!data) notFound();
   const { ticket: t, items, contacts, notes, audit, children, parentCode, previousCode } = data;
+  const orderItems = t.order_in_data && t.order_code
+    ? ((await db().from("order_items").select("sku, item_name, color").eq("order_code", t.order_code)).data ?? []).map((i) => ({ sku: i.sku, label: i.item_name ?? i.sku }))
+    : [];
   const staff = new Map(staffList.map((s) => [s.id, s.full_name as string]));
   const canEdit = canEditTicket(user, t);
   const hasPendingRequest = canEdit
@@ -123,6 +127,9 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[code]"
             isAdmin={isAdmin}
             staff={staffList.filter((s) => s.active).map((s) => ({ id: s.id, full_name: s.full_name }))}
             t={{ ...t, next_followup_at_input: toISTInput(t.next_followup_at) }}
+            products={products}
+            items={items}
+            orderItems={orderItems}
           />
 
           <Card className="overflow-hidden">

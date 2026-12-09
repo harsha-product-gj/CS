@@ -66,6 +66,27 @@ function readFollowup(f: FormData) {
   return { at, reason };
 }
 
+// ---------------------------------------------------------------- products on a ticket
+
+/** Reads picker values (items + items_names) and marks which SKUs are in the product master. */
+async function readItems(f: FormData) {
+  const skus = [...new Set(f.getAll("items").map((v) => String(v).trim()).filter(Boolean))].slice(0, 20);
+  if (!skus.length) return [] as { sku: string; item_name: string | null; in_master: boolean }[];
+  const names = new Map(f.getAll("items_names").map(String).map((s) => {
+    const i = s.indexOf("::");
+    return [s.slice(0, i), s.slice(i + 2)] as [string, string];
+  }));
+  const { data } = await db().from("products").select("sku, variation, model, size, dimensions, height").in("sku", skus);
+  const master = new Map((data ?? []).map((p) => [p.sku, p]));
+  return skus.map((sku) => {
+    const p = master.get(sku);
+    const label = p
+      ? [p.variation ?? p.model, p.size, p.dimensions && `${p.dimensions}″`, p.height != null && `${p.height}″ H`].filter(Boolean).join(" · ")
+      : names.get(sku) ?? null;
+    return { sku, item_name: label, in_master: !!p };
+  });
+}
+
 // ---------------------------------------------------------------- create
 
 export async function createTicket(_: ActionState, f: FormData): Promise<ActionState> {
@@ -85,6 +106,7 @@ export async function createTicket(_: ActionState, f: FormData): Promise<ActionS
 
   const orderCode = str(f, "order_code");
   if (type === "complaint" && !orderCode) return { error: "A complaint needs an order ID." };
+  if (type === "complaint" && !f.getAll("items").some((v) => String(v).trim())) return { error: "Select the affected product." };
   let channel = oneOf(TICKET_CHANNELS, str(f, "order_channel"));
   if (orderCode && !channel) return { error: "Choose the order channel." };
   if (!orderCode) channel ??= "NA" as never;
@@ -164,11 +186,8 @@ export async function createTicket(_: ActionState, f: FormData): Promise<ActionS
   const { data: created, error } = await client.from("tickets").insert(row).select("id, code").single();
   if (error || !created) return { error: `Could not save the ticket: ${error?.message}` };
 
-  const skus = f.getAll("items").map(String).filter(Boolean);
-  if (skus.length) {
-    const names = new Map(f.getAll("item_names").map(String).map((s) => s.split("::") as [string, string]));
-    await client.from("ticket_items").insert(skus.map((sku) => ({ ticket_id: created.id, sku, item_name: names.get(sku) ?? null })));
-  }
+  const items = await readItems(f);
+  if (items.length) await client.from("ticket_items").insert(items.map((i) => ({ ...i, ticket_id: created.id })));
   const firstNote = str(f, "note");
   if (firstNote) await client.from("ticket_notes").insert({ ticket_id: created.id, by: user.id, body: firstNote });
   await audit(user.id, created.id, "create", { code, type, source, category });
@@ -328,12 +347,27 @@ export async function updateTicket(_: ActionState, f: FormData): Promise<ActionS
     update.closed_at = nowIso;
   }
 
+  let itemsChange: { from: string[]; to: string[] } | null = null;
+  if (f.get("items_present")) {
+    const items = await readItems(f);
+    if (t.type === "complaint" && !items.length) return { error: "A complaint needs at least one affected product." };
+    const { data: before } = await db().from("ticket_items").select("sku").eq("ticket_id", t.id);
+    const from = (before ?? []).map((b) => b.sku).sort();
+    const to = items.map((i) => i.sku).sort();
+    if (JSON.stringify(from) !== JSON.stringify(to)) {
+      await db().from("ticket_items").delete().eq("ticket_id", t.id);
+      if (items.length) await db().from("ticket_items").insert(items.map((i) => ({ ...i, ticket_id: t.id })));
+      itemsChange = { from, to };
+    }
+  }
+
   const { error } = await db().from("tickets").update(update).eq("id", t.id);
   if (error) return { error: error.message };
   if (closes) await closeChildren(t.id, nowIso);
 
   const before = t as unknown as Record<string, unknown>;
   const changes = diff(before, Object.fromEntries(AUDITED.filter((k) => k in update).map((k) => [k, update[k]])));
+  if (itemsChange) (changes as Record<string, unknown>).products = { from: itemsChange.from.join(", ") || null, to: itemsChange.to.join(", ") || null };
   if (Object.keys(changes).length) await audit(user.id, t.id, "update", changes);
 
   revalidatePath(`/tickets/${t.code}`);

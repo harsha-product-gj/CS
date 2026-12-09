@@ -1,5 +1,5 @@
 import {
-  CalendarClock, CalendarDays, Database, ShieldCheck, UserRoundCog, Headset, LayoutDashboard, PackageCheck, PhoneMissed, RotateCcw,
+  CalendarClock, CalendarDays, Package, Database, ShieldCheck, UserRoundCog, Headset, LayoutDashboard, PackageCheck, PhoneMissed, RotateCcw,
   Search, Settings, Ticket, Tickets, Timer, Truck, Undo2, Users, type LucideProps,
 } from "lucide-react";
 import type { IconName } from "@/lib/nav";
@@ -17,6 +17,7 @@ const MAP: Record<IconName, React.ComponentType<LucideProps>> = {
   roster: CalendarDays,
   cover: UserRoundCog,
   approvals: ShieldCheck,
+  products: Package,
   missed: PhoneMissed,
   resolutions: RotateCcw,
   pickups: Undo2,

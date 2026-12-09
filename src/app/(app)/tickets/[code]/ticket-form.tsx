@@ -9,6 +9,7 @@ import {
 import { Button, Card, CardHeader } from "@/components/ui";
 import { Field, FormMessage, Select, TextArea } from "@/components/form";
 import { FollowupFields, SourceFields } from "@/components/tickets/fields";
+import { ProductPicker, type PickerProduct } from "@/components/tickets/product-picker";
 
 export type TicketFormData = {
   id: number;
@@ -39,7 +40,15 @@ export type TicketFormData = {
   is_closed: boolean;
 };
 
-export function TicketForm({ t, canEdit, isAdmin, staff }: { t: TicketFormData; canEdit: boolean; isAdmin: boolean; staff: { id: string; full_name: string }[] }) {
+export function TicketForm({ t, canEdit, isAdmin, staff, products, items, orderItems }: {
+  t: TicketFormData;
+  canEdit: boolean;
+  isAdmin: boolean;
+  staff: { id: string; full_name: string }[];
+  products: PickerProduct[];
+  items: { sku: string; item_name: string | null }[];
+  orderItems: { sku: string; label: string }[];
+}) {
   const [state, action, pending] = useActionState<ActionState, FormData>(updateTicket, {});
   const [status, setStatus] = useState(t.status);
   const [resolution, setResolution] = useState(t.resolution ?? "");
@@ -81,7 +90,12 @@ export function TicketForm({ t, canEdit, isAdmin, staff }: { t: TicketFormData; 
                 <Field label="Resolution" htmlFor="resolution">
                   <Select id="resolution" name="resolution" required value={resolution} onChange={(e) => setResolution(e.target.value)} options={RESOLUTIONS} placeholder="Choose…" />
                 </Field>
-                {(RESOLUTION_FIELDS[resolution] ?? []).map((fld) => (
+                {(RESOLUTION_FIELDS[resolution] ?? []).map((fld) => fld.key === "exchange_sku" ? (
+                  <Field key={fld.key} label={fld.label} className="sm:col-span-2">
+                    <ProductPicker products={products} single name="rd_exchange_sku"
+                      initial={t.resolution_details?.exchange_sku ? [{ sku: t.resolution_details.exchange_sku }] : []} />
+                  </Field>
+                ) : (
                   <Field key={fld.key} label={fld.label} htmlFor={`rd_${fld.key}`}>
                     <input id={`rd_${fld.key}`} name={`rd_${fld.key}`} type={fld.type ?? "text"} step="any" required={fld.required}
                       defaultValue={t.resolution_details?.[fld.key] ?? ""} className="ds-input" />
@@ -113,6 +127,13 @@ export function TicketForm({ t, canEdit, isAdmin, staff }: { t: TicketFormData; 
             <Field label={t.type === "enquiry" ? "Query" : "Complaint details"} htmlFor="details">
               <TextArea id="details" name="details" defaultValue={t.details ?? ""} rows={4} />
             </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title={t.type === "complaint" ? "Affected products" : "Products"} />
+          <div className="p-4">
+            <ProductPicker products={products} initial={items.map((i) => ({ sku: i.sku, label: i.item_name }))} suggestions={orderItems} />
           </div>
         </Card>
 

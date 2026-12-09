@@ -10,6 +10,7 @@ import { Button, Card, CardHeader } from "@/components/ui";
 import { Field, FormMessage, Segmented, Select, TextArea } from "@/components/form";
 import { FollowupFields, SourceFields } from "@/components/tickets/fields";
 import { fmtDateTime } from "@/lib/format";
+import { ProductPicker, type PickerProduct } from "@/components/tickets/product-picker";
 
 export type NewTicketPrefill = {
   orderCode?: string;
@@ -31,7 +32,9 @@ export function NewTicketForm({
   prefill,
   openTickets,
   closedTickets,
+  products,
 }: {
+  products: PickerProduct[];
   prefill: NewTicketPrefill;
   openTickets: { code: string; status: string; owner: string | null; source: string; category: string }[];
   closedTickets: { code: string; category: string; resolution: string | null }[];
@@ -114,19 +117,13 @@ export function NewTicketForm({
                     <Select id="order_channel_pick" value={channel} onChange={(e) => setChannel(e.target.value)} options={CHANNEL_OPTIONS} placeholder="Choose…" required />
                   </Field>
                 )}
-                {prefill.items.length > 0 && (
-                  <Field label="Affected item(s)">
-                    <div className="space-y-1.5">
-                      {prefill.items.map((i) => (
-                        <label key={i.sku} className="flex items-center gap-2">
-                          <input type="checkbox" name="items" value={i.sku} defaultChecked={prefill.items.length === 1} />
-                          <input type="hidden" name="item_names" value={`${i.sku}::${i.name}`} />
-                          {i.name} <span className="font-mono text-xs text-ds-text-subtlest">{i.sku}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </Field>
-                )}
+                <Field label={type === "complaint" ? "Affected product(s)" : "Product(s) asked about (optional)"}>
+                  <ProductPicker
+                    products={products}
+                    suggestions={prefill.items.map((i) => ({ sku: i.sku, label: i.name }))}
+                    initial={prefill.items.length === 1 ? [{ sku: prefill.items[0].sku, label: prefill.items[0].name }] : []}
+                  />
+                </Field>
               </>
             ) : (
               <>
@@ -142,10 +139,10 @@ export function NewTicketForm({
                   <Field label="Order channel" htmlFor="order_channel">
                     <Select id="order_channel" name="order_channel" value={channel} onChange={(e) => setChannel(e.target.value)} options={CHANNEL_OPTIONS} placeholder="Choose…" required={type === "complaint"} />
                   </Field>
-                  <Field label="Affected item / SKU (as the customer says)" htmlFor="items" className="sm:col-span-2">
-                    <input id="items" name="items" className="ds-input" placeholder="e.g. Ortho SpineX, Queen" />
-                  </Field>
                 </div>
+                <Field label={type === "complaint" ? "Affected product(s)" : "Product(s) asked about (optional)"}>
+                  <ProductPicker products={products} />
+                </Field>
                 <p className="text-xs text-ds-text-subtlest">Ask the customer for the invoice. Uploading invoices and evidence comes in the next step of this module.</p>
               </>
             )}
